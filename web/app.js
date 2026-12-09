@@ -20,10 +20,13 @@ $('view').value = store.get('view', 'auto');
 $('heavy').checked = store.get('heavy', false);
 for (const id of ['ex', 'view']) $(id).addEventListener('change', () => store.set(id, $(id).value));
 $('heavy').addEventListener('change', () => store.set('heavy', $('heavy').checked));
-$('file').addEventListener('change', () => {
-  const f = $('file').files[0];
-  $('fname').textContent = f ? f.name : 'Выбрать видео';
-  $('go').disabled = !f;
+let chosen = null; // видео из галереи или только что снятое
+for (const id of ['file', 'cam']) $(id).addEventListener('change', () => {
+  const f = $(id).files[0]; if (!f) return;
+  chosen = f;
+  $('fname').textContent = id === 'cam' ? 'Снятое видео' : f.name;
+  $('go').disabled = false;
+  if (id === 'cam') run().catch(err => fail(err)); // снятое — разбираем сразу
 });
 $('go').addEventListener('click', () => run().catch(err => fail(err)));
 $('clearHist').addEventListener('click', () => { store.set('hist', []); renderHist(); });
@@ -81,7 +84,7 @@ function loadVideo(v, url) {
 }
 
 async function run() {
-  const f = $('file').files[0]; if (!f) return;
+  const f = chosen; if (!f) return;
   $('go').disabled = true; $('out').hidden = true;
   const lm = await getLandmarker($('heavy').checked ? 'heavy' : 'full');
   if (fileUrl) URL.revokeObjectURL(fileUrl);
@@ -170,7 +173,7 @@ async function render(res, frames, W, H) {
       + (r.flags.length ? `<tr class="fl"><td colspan="${cols.length + 1}">${r.flags.map(f => esc(f.text)).join('; ')}</td></tr>` : '')).join('') + '</tbody>';
 
   drawChart(res, frames);
-  const p = $('player'); p.src = URL.createObjectURL($('file').files[0]);
+  const p = $('player'); p.src = fileUrl;
   p.onloadedmetadata = () => { const o = $('overlay'); o.width = p.videoWidth; o.height = p.videoHeight; paintOverlay(); };
 }
 

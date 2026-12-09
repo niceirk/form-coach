@@ -73,34 +73,42 @@ function inRange(s, a, b, pick) {
 }
 
 // ---------- повторения ----------
-// d: ряд, где 1 — рабочая точка (низ приседа, верх подтягивания). minRange — в единицах ряда.
-export function segmentReps(d, t, minRange) {
-  const lo = pct(d, 0.05), hi = pct(d, 0.95);
-  if (lo == null || hi - lo < minRange) return { reps: [], norm: d.map(() => null) };
-  const norm = d.map(v => (v == null ? null : (v - lo) / (hi - lo)));
+// d: ряд, где больше — ближе к рабочей точке (низ приседа, верх подтягивания).
+// Повторение — пик, от которого ряд и до и после уходит вниз хотя бы на minRange.
+// Уровень покоя считается рядом с каждым пиком (окно win с), поэтому подход к стойкам
+// и уход из кадра в начале и в конце видео не мешают.
+export function segmentReps(d, t, minRange, win = 3) {
+  const ext = [];
+  let mx = -Infinity, mn = Infinity, mxi = -1, mni = -1, lookMax = true;
+  d.forEach((v, i) => {
+    if (v == null) return;
+    if (v > mx) { mx = v; mxi = i; }
+    if (v < mn) { mn = v; mni = i; }
+    if (lookMax && v < mx - minRange) { ext.push({ i: mxi, max: true }); mn = v; mni = i; lookMax = false; }
+    else if (!lookMax && v > mn + minRange) { ext.push({ i: mni, max: false }); mx = v; mxi = i; lookMax = true; }
+  });
+  if (!lookMax && mni >= 0) ext.push({ i: mni, max: false }); // спад после последнего пика
+  const dt = t.length > 1 ? (t[t.length - 1] - t[0]) / (t.length - 1) : 1 / 15;
+  const W = Math.round(win / dt);
+  const minIn = (a, b) => { let k = -1; for (let i = Math.max(0, a); i <= Math.min(d.length - 1, b); i++) if (d[i] != null && (k < 0 || d[i] < d[k])) k = i; return k; };
   const reps = [];
-  let state = 'rest', start = -1, lastRest = -1;
-  for (let i = 0; i < norm.length; i++) {
-    const v = norm[i]; if (v == null) continue;
-    if (state === 'rest') {
-      if (v < 0.3) lastRest = i;
-      else if (v > 0.7 && lastRest >= 0) { state = 'work'; start = lastRest; }
-    } else if (v < 0.3) {
-      let b = start; for (let k = start; k <= i; k++) if (norm[k] != null && norm[k] > (norm[b] ?? -1)) b = k;
-      reps.push({ start, bottom: b, end: i });
-      state = 'rest'; lastRest = i;
-    }
+  for (let e = 1; e < ext.length - 1; e++) {
+    if (!ext[e].max || ext[e - 1].max || ext[e + 1].max) continue;
+    const p = ext[e].i, a = ext[e - 1].i, b = ext[e + 1].i;
+    const la = minIn(Math.max(a, p - W), p), rb = minIn(p, Math.min(b, p + W));
+    const top = d[p], L = d[la], R = d[rb];
+    if (top - L < minRange * 0.7 || top - R < minRange * 0.7) continue;
+    const lvl = (base, f) => base + (top - base) * f;
+    let i10 = p; while (i10 > la && !(d[i10] != null && d[i10] <= lvl(L, 0.1))) i10--;
+    let i90 = i10; while (i90 < p && !(d[i90] != null && d[i90] >= lvl(L, 0.9))) i90++;
+    let j10 = p; while (j10 < rb && !(d[j10] != null && d[j10] <= lvl(R, 0.1))) j10++;
+    let j90 = j10; while (j90 > p && !(d[j90] != null && d[j90] >= lvl(R, 0.9))) j90--;
+    reps.push({ start: i10, bottom: p, end: j10, restA: i10, restB: j10, into: t[i90] - t[i10], out: t[j10] - t[j90], rest: (L + R) / 2 });
   }
-  // темп: путь от 10% до 90% и обратно
-  for (const r of reps) {
-    let a = r.bottom; while (a > 0 && (norm[a] == null || norm[a] > 0.1)) a--;
-    let a9 = a; while (a9 < r.bottom && (norm[a9] == null || norm[a9] < 0.9)) a9++;
-    let b = r.bottom; while (b < norm.length - 1 && (norm[b] == null || norm[b] > 0.1)) b++;
-    let b9 = b; while (b9 > r.bottom && (norm[b9] == null || norm[b9] < 0.9)) b9--;
-    r.into = t[a9] - t[a];   // движение к рабочей точке
-    r.out = t[b] - t[b9];    // движение обратно
-    r.restA = a; r.restB = b;
-  }
+  // общая шкала 0…1 для графика и поиска кадров покоя
+  const lo = reps.length ? median(reps.map(r => r.rest)) : pct(d, 0.05);
+  const hi = reps.length ? median(reps.map(r => d[r.bottom])) : pct(d, 0.95);
+  const norm = d.map(v => (v == null || hi == null || hi - lo <= 0 ? null : (v - lo) / (hi - lo)));
   return { reps, norm };
 }
 

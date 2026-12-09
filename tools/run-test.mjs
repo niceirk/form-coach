@@ -5,7 +5,7 @@ const port = process.env.PORT || 4100;
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 420, height: 900 } });
 p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('[консоль]', m.text().slice(0, 300)); });
-await p.goto(`http://127.0.0.1:${port}/`);
+await p.goto(process.env.BASE || `http://127.0.0.1:${port}/`);
 console.log('H264:', await p.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')));
 await p.selectOption('#ex', ex); await p.selectOption('#view', view);
 if (heavy) await p.check('#heavy');

@@ -22,7 +22,7 @@ h2{font-size:19px;margin:28px 0 10px}
 label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 select,button,.file{font:inherit;font-size:16px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;width:100%}
 select:focus-visible,button:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-.file{display:flex;align-items:center;gap:10px;cursor:pointer;overflow:hidden}
+.file{display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;overflow:hidden;color:var(--ink);font-size:16px;margin:0}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 .file span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button.go{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600;margin-top:14px}
@@ -83,7 +83,10 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
         </select></div>
     </div>
     <div style="margin-top:12px"><label for="file">Видео подхода</label>
-      <label class="file"><input id="file" type="file" accept="video/*"><span id="fname">Выбрать видео</span></label></div>
+      <div class="row">
+        <label class="file"><input id="cam" type="file" accept="video/*" capture="environment"><span>Снять на камеру</span></label>
+        <label class="file"><input id="file" type="file" accept="video/*"><span id="fname">Выбрать из галереи</span></label>
+      </div></div>
     <label class="check"><input id="heavy" type="checkbox"> Точная модель — дольше, 30 МБ</label>
     <button class="go" id="go" disabled>Разобрать</button>
   </section>

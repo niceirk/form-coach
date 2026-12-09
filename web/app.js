@@ -1,10 +1,10 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES, VIS, SETUP_ALL } from './analyze.js?v=10';
-import { schemeHTML } from './scheme.js?v=10';
+import { analyze, EXERCISES, CUES, VIS, SETUP_ALL } from './analyze.js?v=11';
+import { schemeHTML } from './scheme.js?v=11';
 
 const $ = id => document.getElementById(id);
-const VERSION = 10;
+const VERSION = 11;
 const FPS = 15;                 // кадров в секунду для разбора
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 11], [8, 12]];
 const KEYJ = { depth: [23, 24, 25, 26], frontKnee: [23, 24, 25, 26, 27, 28], lean: [11, 12, 23, 24], heel: [29, 30, 31, 32], ecc: [], lockout: [25, 26], valgus: [25, 26, 27, 28], pelvis: [23, 24], chin: [9, 10, 15, 16], hang: [13, 14], kip: [25, 26], asym: [11, 12], dropEcc: [], elbow: [11, 12, 13, 14], swing: [11, 12, 23, 24], extend: [13, 14], curlEcc: [] };
@@ -280,13 +280,27 @@ window.__fc = { get last() { return last; }, CUES };
 // автоостановка после 8 с неподвижности, затем обычный разбор записи.
 const LIVE = { stream: null, rec: null, chunks: [], frames: [], on: false, recording: false, t0: 0, lastTs: 0,
   spoken: 0, lastCheck: 0, lastRepAt: 0, wake: null, roll: null, flash: null, res: null };
-const WORDS = ['ноль', 'раз', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять'];
-function say(text) {
+// голос — заранее записанные фразы (voice/*.wav): встроенного русского голоса на многих телефонах нет
+const VOICE = { ctx: null, buf: {}, queue: Promise.resolve(), loading: null };
+const VOICE_KEYS = [...Array.from({ length: 20 }, (_, i) => 'count' + (i + 1)), ...Array.from({ length: 20 }, (_, i) => 'card' + (i + 1)),
+  'cd1', 'start', 'done', 'rep1', 'rep2', 'rep5', 'main', 'clean', 'test', ...Object.keys(CUES)];
+function voiceInit() { // только по нажатию кнопки: браузер разрешает звук после касания
   try {
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.rate = 1.1;
-    speechSynthesis.speak(u);
-  } catch {}
+    if (!VOICE.ctx) VOICE.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    VOICE.ctx.resume();
+  } catch { return Promise.resolve(); }
+  if (!VOICE.loading) VOICE.loading = Promise.all(VOICE_KEYS.map(k => fetch(`voice/${k}.wav?v=${VERSION}`)
+    .then(r => r.arrayBuffer()).then(a => VOICE.ctx.decodeAudioData(a)).then(b => { VOICE.buf[k] = b; }).catch(() => {})));
+  return VOICE.loading;
 }
+function clip(k) {
+  return new Promise(res => {
+    const b = VOICE.buf[k]; if (!b || !VOICE.ctx) return res();
+    const src = VOICE.ctx.createBufferSource(); src.buffer = b; src.connect(VOICE.ctx.destination);
+    src.onended = res; src.start(); setTimeout(res, b.duration * 1000 + 300);
+  });
+}
+function play(keys) { VOICE.queue = VOICE.queue.then(() => keys.reduce((p, k) => p.then(() => clip(k)), Promise.resolve())); }
 const liveMsg = t => { $('liveMsg').textContent = t; };
 
 window.addEventListener('deviceorientation', e => { // наклон телефона вбок, когда он стоит вертикально
@@ -301,15 +315,43 @@ function fitStage() {
   Object.assign($('stage').style, { width: v.videoWidth * k + 'px', height: v.videoHeight * k + 'px' });
 }
 
+// включить камеру: выбранную (по кругу кнопкой «Камера») или заднюю по умолчанию
+async function camStart() {
+  if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop());
+  const id = store.get('camId', null);
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  if (id) video.deviceId = { exact: id }; else video.facingMode = 'environment';
+  try { LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video }); }
+  catch (e) {
+    if (id) { store.set('camId', null); return camStart(); }
+    liveMsg('Нет доступа к камере — разрешите его в настройках браузера.'); return false;
+  }
+  const track = LIVE.stream.getVideoTracks()[0];
+  try { const c = track.getCapabilities && track.getCapabilities(); if (c && c.zoom) await track.applyConstraints({ advanced: [{ zoom: c.zoom.min }] }); } catch {}
+  const v = $('liveCam'); v.srcObject = LIVE.stream; await v.play();
+  const st = track.getSettings ? track.getSettings() : {};
+  $('stage').classList.toggle('mirror', st.facingMode === 'user' || /front|передн/i.test(track.label));
+  fitStage();
+  const o = $('camOv'); o.width = v.videoWidth; o.height = v.videoHeight;
+  LIVE.cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  const i = LIVE.cams.findIndex(d => d.deviceId === st.deviceId);
+  const name = /front|передн/i.test(track.label) ? 'передняя' : /back|задн|rear/i.test(track.label) ? 'задняя' : 'камера';
+  $('liveInfo').textContent = `${name} ${i >= 0 ? i + 1 : '?'} из ${LIVE.cams.length} · ${v.videoWidth}×${v.videoHeight}`;
+  return true;
+}
+async function camNext() {
+  if (LIVE.recording || !LIVE.cams || LIVE.cams.length < 2) return;
+  const cur = LIVE.stream && LIVE.stream.getVideoTracks()[0].getSettings().deviceId;
+  const i = LIVE.cams.findIndex(d => d.deviceId === cur);
+  store.set('camId', LIVE.cams[(i + 1) % LIVE.cams.length].deviceId);
+  await camStart();
+}
+
 async function liveOpen() {
   $('live').hidden = false; document.body.style.overflow = 'hidden';
   liveMsg('Включаю камеру…'); $('liveCount').textContent = '';
-  try {
-    LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } } });
-  } catch (e) { liveMsg('Нет доступа к камере — разрешите его в настройках браузера.'); return; }
-  const v = $('liveCam'); v.srcObject = LIVE.stream; await v.play();
-  fitStage(); window.addEventListener('resize', fitStage);
-  const o = $('camOv'); o.width = v.videoWidth; o.height = v.videoHeight;
+  if (!(await camStart())) return;
+  window.addEventListener('resize', fitStage);
   try { LIVE.wake = await navigator.wakeLock.request('screen'); } catch {}
   liveMsg('Загружаю модель…');
   await getLandmarker('lite');
@@ -373,7 +415,7 @@ function liveAnalyze(W, H) {
   for (let i = LIVE.spoken; i < res.n; i++) {
     const rep = res.reps[i], n = i + 1;
     const worst = rep.flags.slice().sort((a, b) => CUES[b.key].w - CUES[a.key].w)[0];
-    say((WORDS[n] || String(n)) + (worst ? ', ' + CUES[worst.key].say : ''));
+    play([...(n <= 20 ? ['count' + n] : []), ...(worst ? [worst.key] : [])]);
     if (worst) {
       const into = worst.key === 'ecc', all = into || worst.key === 'dropEcc' || worst.key === 'curlEcc';
       LIVE.flash = { until: performance.now() + 1500, joints: KEYJ[worst.key] || [], all };
@@ -398,9 +440,10 @@ function liveAnalyze(W, H) {
 async function liveStart() {
   if (!LIVE.on || LIVE.recording || LIVE.counting) return;
   LIVE.counting = true; $('liveStart').disabled = true;
-  for (let k = 5; k >= 1; k--) { liveMsg(`Старт через ${k}`); say(String(k)); await new Promise(r => setTimeout(r, 1000)); }
+  await voiceInit();
+  for (let k = 5; k >= 1; k--) { liveMsg(`Старт через ${k}`); play([k === 1 ? 'cd1' : 'card' + k]); await new Promise(r => setTimeout(r, 1000)); }
   LIVE.counting = false;
-  say('Начали'); liveMsg('Идёт подход');
+  play(['start']); liveMsg('Идёт подход');
   LIVE.frames = []; LIVE.spoken = 0; LIVE.lastRepAt = performance.now(); LIVE.chunks = [];
   const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
   try {
@@ -416,7 +459,7 @@ async function liveStop() {
   LIVE.recording = false; $('liveStop').disabled = true;
   const v = $('liveCam'), W = v.videoWidth, H = v.videoHeight;
   const res = analyze(LIVE.frames, $('ex').value, $('view').value, { W, H });
-  say(`Подход закончен. ${res.n} ${plural(res.n, 'повторение', 'повторения', 'повторений')}` + (res.cues[0] ? `. Главное: ${res.cues[0].cue}` : '. Без замечаний'));
+  play(['done', ...(res.n >= 1 && res.n <= 20 ? ['card' + res.n, plural(res.n, 'rep1', 'rep2', 'rep5')] : []), ...(res.cues[0] ? ['main', res.cues[0].key] : ['clean'])]);
   let blob = null;
   if (LIVE.rec) {
     blob = await new Promise(r => { LIVE.rec.onstop = () => r(new Blob(LIVE.chunks, { type: LIVE.rec.mimeType })); LIVE.rec.stop(); });
@@ -439,5 +482,7 @@ async function liveStop() {
 
 $('liveBtn').addEventListener('click', () => liveOpen().catch(e => liveMsg(String(e.message || e))));
 $('liveClose').addEventListener('click', liveClose);
-$('liveStart').addEventListener('click', () => { say(''); liveStart(); });
+$('liveCamBtn').addEventListener('click', () => camNext());
+$('liveStart').addEventListener('click', () => liveStart());
+$('liveSound').addEventListener('click', () => voiceInit().then(() => play(['test'])));
 $('liveStop').addEventListener('click', () => liveStop());

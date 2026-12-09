@@ -67,7 +67,10 @@ button.live-btn{background:var(--bg);color:var(--acc);border:2px solid var(--acc
 .hud b{font-size:56px;line-height:1;color:#fff;background:rgba(0,0,0,.55);border-radius:12px;padding:6px 14px;min-width:64px;text-align:center}
 .hud b:empty{display:none}
 .hud span{font-size:18px;color:#fff;background:rgba(0,0,0,.55);border-radius:10px;padding:8px 12px}
-.lbar{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:8px}
+.lbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.lbar #liveStart{grid-column:span 2}
+.linfo{color:#bbb;font-size:13px;text-align:center;margin-top:6px;min-height:18px}
+.stage.mirror video,.stage.mirror canvas{transform:scaleX(-1)}
 .lbar button{margin:0;min-height:52px}
 .setup{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:0 14px}
 .setup summary{min-height:46px;display:flex;align-items:center;cursor:pointer;font-weight:600}
@@ -156,20 +159,23 @@ button.live-btn{background:var(--bg);color:var(--acc);border:2px solid var(--acc
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
-  <p class="mute" style="margin-top:40px">Версия 10</p>
+  <p class="mute" style="margin-top:40px">Версия 11</p>
 </main>
 
 <section id="live" class="live" hidden>
   <div class="stagewrap" id="stageWrap"><div class="stage" id="stage"><video id="liveCam" playsinline muted autoplay></video><canvas id="camOv"></canvas>
     <div class="hud"><b id="liveCount"></b><span id="liveMsg"></span></div>
   </div></div>
+  <div class="linfo" id="liveInfo"></div>
   <div class="lbar">
     <button class="go" id="liveStart" disabled>Старт</button>
     <button id="liveStop" disabled>Стоп</button>
+    <button id="liveCamBtn">Камера</button>
+    <button id="liveSound">Звук</button>
     <button id="liveClose">Закрыть</button>
   </div>
 </section>
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

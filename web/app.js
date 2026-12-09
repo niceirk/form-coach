@@ -1,10 +1,10 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES, VIS, SETUP_ALL } from './analyze.js?v=9';
-import { schemeHTML } from './scheme.js?v=9';
+import { analyze, EXERCISES, CUES, VIS, SETUP_ALL } from './analyze.js?v=10';
+import { schemeHTML } from './scheme.js?v=10';
 
 const $ = id => document.getElementById(id);
-const VERSION = 9;
+const VERSION = 10;
 const FPS = 15;                 // кадров в секунду для разбора
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 11], [8, 12]];
 const KEYJ = { depth: [23, 24, 25, 26], frontKnee: [23, 24, 25, 26, 27, 28], lean: [11, 12, 23, 24], heel: [29, 30, 31, 32], ecc: [], lockout: [25, 26], valgus: [25, 26, 27, 28], pelvis: [23, 24], chin: [9, 10, 15, 16], hang: [13, 14], kip: [25, 26], asym: [11, 12], dropEcc: [], elbow: [11, 12, 13, 14], swing: [11, 12, 23, 24], extend: [13, 14], curlEcc: [] };
@@ -188,7 +188,7 @@ async function render(res, frames, W, H) {
     box.appendChild(d);
     const rep = res.reps[c.worst.i];
     const idx = ['ecc', 'dropEcc', 'curlEcc'].includes(c.key) ? rep.bottom : (c.key === 'hang' || c.key === 'extend') ? Math.min(frames.length - 1, rep.restB) : (c.key === 'lockout' ? rep.restA : rep.bottom);
-    if (!['ecc', 'dropEcc', 'curlEcc'].includes(c.key)) d.appendChild(await keyframe(frames, W, H, idx, KEYJ[c.key]));
+    if (!['ecc', 'dropEcc', 'curlEcc'].includes(c.key)) { try { d.appendChild(await keyframe(frames, W, H, idx, KEYJ[c.key])); } catch (e) { console.warn('стоп-кадр', e); } }
   }
 
   const cols = res.columns;
@@ -274,3 +274,170 @@ renderSetup();
 
 // для отладки в консоли
 window.__fc = { get last() { return last; }, CUES };
+
+// ---------- живой режим ----------
+// Камера на странице, облегчённая модель на лету, голосовой счёт и подсказки,
+// автоостановка после 8 с неподвижности, затем обычный разбор записи.
+const LIVE = { stream: null, rec: null, chunks: [], frames: [], on: false, recording: false, t0: 0, lastTs: 0,
+  spoken: 0, lastCheck: 0, lastRepAt: 0, wake: null, roll: null, flash: null, res: null };
+const WORDS = ['ноль', 'раз', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', 'десять'];
+function say(text) {
+  try {
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.rate = 1.1;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+const liveMsg = t => { $('liveMsg').textContent = t; };
+
+window.addEventListener('deviceorientation', e => { // наклон телефона вбок, когда он стоит вертикально
+  if (e.gamma != null && e.beta != null && Math.abs(e.beta) > 45) LIVE.roll = e.gamma;
+});
+
+// вписать картинку камеры в экран без искажений
+function fitStage() {
+  const v = $('liveCam'), box = $('stageWrap').getBoundingClientRect();
+  if (!v.videoWidth || !box.width) return;
+  const k = Math.min(box.width / v.videoWidth, box.height / v.videoHeight);
+  Object.assign($('stage').style, { width: v.videoWidth * k + 'px', height: v.videoHeight * k + 'px' });
+}
+
+async function liveOpen() {
+  $('live').hidden = false; document.body.style.overflow = 'hidden';
+  liveMsg('Включаю камеру…'); $('liveCount').textContent = '';
+  try {
+    LIVE.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } } });
+  } catch (e) { liveMsg('Нет доступа к камере — разрешите его в настройках браузера.'); return; }
+  const v = $('liveCam'); v.srcObject = LIVE.stream; await v.play();
+  fitStage(); window.addEventListener('resize', fitStage);
+  const o = $('camOv'); o.width = v.videoWidth; o.height = v.videoHeight;
+  try { LIVE.wake = await navigator.wakeLock.request('screen'); } catch {}
+  liveMsg('Загружаю модель…');
+  await getLandmarker('lite');
+  $('prog').hidden = true;
+  LIVE.on = true; $('liveStart').disabled = false;
+  requestAnimationFrame(liveLoop);
+}
+
+function liveClose() {
+  LIVE.on = false; LIVE.recording = false;
+  try { LIVE.rec && LIVE.rec.state !== 'inactive' && LIVE.rec.stop(); } catch {}
+  if (LIVE.stream) LIVE.stream.getTracks().forEach(t => t.stop());
+  LIVE.stream = null; try { LIVE.wake && LIVE.wake.release(); } catch {}
+  $('live').hidden = true; document.body.style.overflow = '';
+  window.removeEventListener('resize', fitStage);
+}
+
+// готов ли кадр: всё тело видно, человек не мелкий, телефон ровно
+function setupCheck(lm, W, H) {
+  if (!lm) return 'Встаньте в кадр';
+  const ex = $('ex').value;
+  const keys = ex === 'pullup' ? [0, 11, 12, 15, 16, 23, 24] : ex === 'curl' ? [0, 11, 12, 13, 14, 15, 16, 23, 24] : [0, 11, 12, 23, 24, 25, 26, 27, 28];
+  if (keys.some(i => lm[i].v < VIS || lm[i].x < 0 || lm[i].x > W || lm[i].y < 0 || lm[i].y > H)) return 'Встаньте целиком в кадр';
+  const ys = keys.map(i => lm[i].y), h = (Math.max(...ys) - Math.min(...ys)) / H;
+  if (h < 0.4) return 'Подойдите ближе или приблизьте камеру';
+  if (h > 0.92) return 'Отойдите дальше';
+  if (LIVE.roll != null && Math.abs(LIVE.roll) > 5) return `Телефон наклонён на ${Math.round(Math.abs(LIVE.roll))}° — поставьте ровнее`;
+  return null;
+}
+
+function liveLoop() {
+  if (!LIVE.on) return;
+  const v = $('liveCam'), o = $('camOv'), ctx = o.getContext('2d');
+  if (v.readyState >= 2 && landmarker) {
+    const ts = Math.max(LIVE.lastTs + 1, performance.now()); LIVE.lastTs = ts;
+    const r = landmarker.detectForVideo(v, ts);
+    const W = v.videoWidth, H = v.videoHeight, p = r.landmarks && r.landmarks[0], w = r.worldLandmarks && r.worldLandmarks[0];
+    const lm = p ? p.map(q => ({ x: q.x * W, y: q.y * H, v: q.visibility ?? 1 })) : null;
+    ctx.clearRect(0, 0, o.width, o.height);
+    let base = WHITE, hi = [];
+    if (LIVE.recording) {
+      const t = (performance.now() - LIVE.t0) / 1000;
+      LIVE.frames.push({ t, lm, w: p && w ? w.map(q => ({ x: q.x, y: q.y, z: q.z })) : null });
+      base = GREEN;
+      if (LIVE.flash && performance.now() < LIVE.flash.until) { hi = LIVE.flash.joints; if (LIVE.flash.all) base = RED; }
+      if (performance.now() - LIVE.lastCheck > 500) { LIVE.lastCheck = performance.now(); liveAnalyze(W, H); }
+    } else if (!LIVE.counting) {
+      const bad = setupCheck(lm, W, H);
+      liveMsg(bad || 'Готово — нажмите «Старт»'); base = bad ? WHITE : GREEN;
+    }
+    drawSkeleton(ctx, lm, Math.max(W, H) / 900, hi, base);
+  }
+  requestAnimationFrame(liveLoop);
+}
+
+// разбор накопленных кадров: новые повторения — счёт и подсказка; долго стоит — стоп
+function liveAnalyze(W, H) {
+  const fr = LIVE.frames;
+  const res = analyze(fr, $('ex').value, $('view').value, { W, H });
+  LIVE.res = res;
+  for (let i = LIVE.spoken; i < res.n; i++) {
+    const rep = res.reps[i], n = i + 1;
+    const worst = rep.flags.slice().sort((a, b) => CUES[b.key].w - CUES[a.key].w)[0];
+    say((WORDS[n] || String(n)) + (worst ? ', ' + CUES[worst.key].say : ''));
+    if (worst) {
+      const into = worst.key === 'ecc', all = into || worst.key === 'dropEcc' || worst.key === 'curlEcc';
+      LIVE.flash = { until: performance.now() + 1500, joints: KEYJ[worst.key] || [], all };
+      liveMsg(CUES[worst.key].cue);
+    } else liveMsg('Хорошо');
+    LIVE.spoken = n; LIVE.lastRepAt = performance.now();
+  }
+  $('liveCount').textContent = String(LIVE.spoken);
+  // неподвижность последние 8 с: таз и кисти почти не двигаются (или человека нет)
+  const now = fr.length ? fr[fr.length - 1].t : 0, win = fr.filter(f => f.t > now - 8);
+  if (now < 8 || !LIVE.spoken) return;
+  const seen = win.filter(f => f.lm);
+  let still = seen.length < win.length * 0.3;
+  if (!still) {
+    const tor = Math.abs(seen[0].lm[11].y - seen[0].lm[23].y) || 1;
+    const rng = i => { const ys = seen.map(f => f.lm[i].y); return (Math.max(...ys) - Math.min(...ys)) / tor; };
+    still = Math.max(rng(23), rng(24), rng(15), rng(16)) < 0.25;
+  }
+  if (still && performance.now() - LIVE.lastRepAt > 8000) liveStop();
+}
+
+async function liveStart() {
+  if (!LIVE.on || LIVE.recording || LIVE.counting) return;
+  LIVE.counting = true; $('liveStart').disabled = true;
+  for (let k = 5; k >= 1; k--) { liveMsg(`Старт через ${k}`); say(String(k)); await new Promise(r => setTimeout(r, 1000)); }
+  LIVE.counting = false;
+  say('Начали'); liveMsg('Идёт подход');
+  LIVE.frames = []; LIVE.spoken = 0; LIVE.lastRepAt = performance.now(); LIVE.chunks = [];
+  const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  try {
+    LIVE.rec = new MediaRecorder(LIVE.stream, type ? { mimeType: type } : undefined);
+    LIVE.rec.ondataavailable = e => e.data.size && LIVE.chunks.push(e.data);
+    LIVE.rec.start(1000);
+  } catch { LIVE.rec = null; }
+  LIVE.t0 = performance.now(); LIVE.recording = true; $('liveStop').disabled = false;
+}
+
+async function liveStop() {
+  if (!LIVE.recording) return;
+  LIVE.recording = false; $('liveStop').disabled = true;
+  const v = $('liveCam'), W = v.videoWidth, H = v.videoHeight;
+  const res = analyze(LIVE.frames, $('ex').value, $('view').value, { W, H });
+  say(`Подход закончен. ${res.n} ${plural(res.n, 'повторение', 'повторения', 'повторений')}` + (res.cues[0] ? `. Главное: ${res.cues[0].cue}` : '. Без замечаний'));
+  let blob = null;
+  if (LIVE.rec) {
+    blob = await new Promise(r => { LIVE.rec.onstop = () => r(new Blob(LIVE.chunks, { type: LIVE.rec.mimeType })); LIVE.rec.stop(); });
+  }
+  const frames = LIVE.frames;
+  liveClose();
+  if (blob) { // запись — для стоп-кадров, видео со скелетом и точного разбора
+    if (fileUrl) URL.revokeObjectURL(fileUrl);
+    fileUrl = URL.createObjectURL(blob);
+    chosen = new File([blob], 'Живой подход.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'), { type: blob.type });
+    $('fname').textContent = 'Живой подход — можно разобрать точнее';
+    $('go').disabled = false;
+    try { await loadVideo($('work'), fileUrl); } catch {}
+  }
+  last = { res, frames, W, H };
+  await render(res, frames, W, H);
+  saveHist(res);
+  $('out').scrollIntoView({ behavior: 'smooth' });
+}
+
+$('liveBtn').addEventListener('click', () => liveOpen().catch(e => liveMsg(String(e.message || e))));
+$('liveClose').addEventListener('click', liveClose);
+$('liveStart').addEventListener('click', () => { say(''); liveStart(); });
+$('liveStop').addEventListener('click', () => liveStop());

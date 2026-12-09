@@ -58,6 +58,17 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
 .hist li{padding:8px 0;border-bottom:1px solid var(--line);list-style:none;font-size:15px}
 .hist{padding:0;margin:0}
 [hidden]{display:none!important}
+button.live-btn{background:var(--bg);color:var(--acc);border:2px solid var(--acc)}
+.live{position:fixed;inset:0;background:#000;z-index:10;display:flex;flex-direction:column;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
+.stagewrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.stage{position:relative}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.hud{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:12px;align-items:center}
+.hud b{font-size:56px;line-height:1;color:#fff;background:rgba(0,0,0,.55);border-radius:12px;padding:6px 14px;min-width:64px;text-align:center}
+.hud b:empty{display:none}
+.hud span{font-size:18px;color:#fff;background:rgba(0,0,0,.55);border-radius:10px;padding:8px 12px}
+.lbar{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:8px}
+.lbar button{margin:0;min-height:52px}
 .setup{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:0 14px}
 .setup summary{min-height:46px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .setup dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 10px;font-size:15px}
@@ -103,6 +114,7 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
         <label class="file"><input id="cam" type="file" accept="video/*" capture="environment"><span>Снять на камеру</span></label>
         <label class="file"><input id="file" type="file" accept="video/*"><span id="fname">Выбрать из галереи</span></label>
       </div></div>
+    <button class="go live-btn" id="liveBtn">Живой режим — камера с подсказками</button>
     <label class="check"><input id="heavy" type="checkbox"> Точная модель — дольше, 30 МБ</label>
     <button class="go" id="go" disabled>Разобрать</button>
   </section>
@@ -144,10 +156,20 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
-  <p class="mute" style="margin-top:40px">Версия 9</p>
+  <p class="mute" style="margin-top:40px">Версия 10</p>
 </main>
 
+<section id="live" class="live" hidden>
+  <div class="stagewrap" id="stageWrap"><div class="stage" id="stage"><video id="liveCam" playsinline muted autoplay></video><canvas id="camOv"></canvas>
+    <div class="hud"><b id="liveCount"></b><span id="liveMsg"></span></div>
+  </div></div>
+  <div class="lbar">
+    <button class="go" id="liveStart" disabled>Старт</button>
+    <button id="liveStop" disabled>Стоп</button>
+    <button id="liveClose">Закрыть</button>
+  </div>
+</section>
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>

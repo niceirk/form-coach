@@ -63,6 +63,11 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
 .setup dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 10px;font-size:15px}
 .setup dt{color:var(--mute)}.setup dd{margin:0}
 .setup p{margin:0 0 12px}
+.scheme{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 8px}
+.scheme figure{margin:0;background:var(--soft);border-radius:8px;padding:6px}
+.scheme svg{display:block;width:100%;height:auto}
+.scheme figcaption{font-size:13px;color:var(--mute);text-align:center;margin-top:2px}
+@media(max-width:420px){.scheme{grid-template-columns:1fr}}
 @media(max-width:600px){h1{font-size:24px}.big{font-size:34px}th,td{padding:7px 4px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -89,6 +94,7 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     </div>
     <details id="setupBox" class="setup">
       <summary>Как поставить камеру</summary>
+      <div id="scheme"></div>
       <dl id="setupList"></dl>
       <p class="mute" id="setupAll"></p>
     </details>
@@ -138,10 +144,10 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
-  <p class="mute" style="margin-top:40px">Версия 7</p>
+  <p class="mute" style="margin-top:40px">Версия 8</p>
 </main>
 
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

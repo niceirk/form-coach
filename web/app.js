@@ -1,6 +1,6 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES } from './analyze.js';
+import { analyze, EXERCISES, CUES } from './analyze.js?v=4';
 
 const $ = id => document.getElementById(id);
 const FPS = 15;                 // кадров в секунду для разбора
@@ -115,7 +115,9 @@ async function run() {
 }
 
 // ---------- рисование ----------
-function drawSkeleton(ctx, lm, scale, hi = []) {
+const WHITE = '#ffffff', GREEN = '#2fd16a', RED = '#ff3b30';
+// base — цвет всего скелета, hi — точки, которые выделить красным
+function drawSkeleton(ctx, lm, scale, hi = [], base = WHITE) {
   if (!lm) return;
   const vis = i => lm[i].v >= 0.5;
   ctx.lineCap = 'round';
@@ -124,13 +126,13 @@ function drawSkeleton(ctx, lm, scale, hi = []) {
     const on = hi.includes(a) && hi.includes(b);
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * scale;
     ctx.beginPath(); ctx.moveTo(lm[a].x, lm[a].y); ctx.lineTo(lm[b].x, lm[b].y); ctx.stroke();
-    ctx.strokeStyle = on ? '#ff4d3d' : '#ffffff'; ctx.lineWidth = (on ? 4.5 : 3) * scale;
+    ctx.strokeStyle = on ? RED : base; ctx.lineWidth = (on ? 4.5 : 3) * scale;
     ctx.beginPath(); ctx.moveTo(lm[a].x, lm[a].y); ctx.lineTo(lm[b].x, lm[b].y); ctx.stroke();
   }
   for (let i = 7; i < 33; i++) {
     if (!vis(i) || (i > 10 && i < 11)) continue;
     const on = hi.includes(i);
-    ctx.fillStyle = on ? '#ff4d3d' : '#ffffff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2 * scale;
+    ctx.fillStyle = on ? RED : base; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2 * scale;
     ctx.beginPath(); ctx.arc(lm[i].x, lm[i].y, (on ? 6 : 4) * scale, 0, 7); ctx.fill(); ctx.stroke();
   }
 }
@@ -181,8 +183,20 @@ function paintOverlay() {
   const p = $('player'), o = $('overlay'), ctx = o.getContext('2d');
   if (!last) return;
   ctx.clearRect(0, 0, o.width, o.height);
-  const f = nearest(last.frames, p.currentTime);
-  drawSkeleton(ctx, f.lm, Math.max(o.width, o.height) / 900);
+  const f = nearest(last.frames, p.currentTime), i = last.frames.indexOf(f);
+  // внутри повторения: зелёный — без замечаний, красным — суставы с ошибкой;
+  // ошибка темпа — весь скелет красный на той фазе, где она есть
+  let base = WHITE, hi = [];
+  const rep = last.res.reps.find(r => i >= r.restA && i <= r.restB);
+  if (rep) {
+    base = GREEN;
+    for (const fl of rep.flags) {
+      const into = fl.key === 'ecc', out = fl.key === 'dropEcc' || fl.key === 'curlEcc';
+      if (into || out) { if (into ? i <= rep.bottom : i >= rep.bottom) base = RED; }
+      else hi = hi.concat(KEYJ[fl.key] || []);
+    }
+  }
+  drawSkeleton(ctx, f.lm, Math.max(o.width, o.height) / 900, hi, base);
   if (!p.paused && !p.ended) requestAnimationFrame(paintOverlay);
 }
 $('player').addEventListener('play', paintOverlay);

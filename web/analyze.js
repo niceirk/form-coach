@@ -84,7 +84,10 @@ export function segmentReps(d, t, minRange, win = 3) {
     if (v == null) return;
     if (v > mx) { mx = v; mxi = i; }
     if (v < mn) { mn = v; mni = i; }
-    if (lookMax && v < mx - minRange) { ext.push({ i: mxi, max: true }); mn = v; mni = i; lookMax = false; }
+    if (lookMax && v < mx - minRange) {
+      if (!ext.length && mni >= 0 && mni < mxi && mx - d[mni] >= minRange) ext.push({ i: mni, max: false }); // покой в начале видео
+      ext.push({ i: mxi, max: true }); mn = v; mni = i; lookMax = false;
+    }
     else if (!lookMax && v > mn + minRange) { ext.push({ i: mni, max: false }); mx = v; mxi = i; lookMax = true; }
   });
   if (!lookMax && mni >= 0) ext.push({ i: mni, max: false }); // спад после последнего пика
@@ -98,6 +101,7 @@ export function segmentReps(d, t, minRange, win = 3) {
     const la = minIn(Math.max(a, p - W), p), rb = minIn(p, Math.min(b, p + W));
     const top = d[p], L = d[la], R = d[rb];
     if (top - L < minRange * 0.7 || top - R < minRange * 0.7) continue;
+    if (Math.abs(L - R) > 0.5 * (top - Math.max(L, R))) continue; // покой до и после разный — это не повторение, а вход в кадр или уход
     const lvl = (base, f) => base + (top - base) * f;
     let i10 = p; while (i10 > la && !(d[i10] != null && d[i10] <= lvl(L, 0.1))) i10--;
     let i90 = i10; while (i90 < p && !(d[i90] != null && d[i90] >= lvl(L, 0.9))) i90++;

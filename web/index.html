@@ -117,6 +117,7 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
 
     <h2>Видео со скелетом</h2>
     <div class="player"><video id="player" playsinline controls muted></video><canvas id="overlay"></canvas></div>
+    <div class="mute" style="margin-top:6px">Зелёный — повторение без замечаний, красный — где ошибка.</div>
   </section>
 
   <section id="histSec" hidden>
@@ -124,9 +125,10 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
+  <p class="mute" style="margin-top:40px">Версия 4</p>
 </main>
 
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

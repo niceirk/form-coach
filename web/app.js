@@ -1,9 +1,9 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES } from './analyze.js?v=5';
+import { analyze, EXERCISES, CUES, VIS } from './analyze.js?v=6';
 
 const $ = id => document.getElementById(id);
-const VERSION = 5;
+const VERSION = 6;
 const FPS = 15;                 // кадров в секунду для разбора
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 11], [8, 12]];
 const KEYJ = { depth: [23, 24, 25, 26], frontKnee: [23, 24, 25, 26, 27, 28], lean: [11, 12, 23, 24], heel: [29, 30, 31, 32], ecc: [], lockout: [25, 26], valgus: [25, 26, 27, 28], pelvis: [23, 24], chin: [9, 10, 15, 16], hang: [13, 14], kip: [25, 26], asym: [11, 12], dropEcc: [], elbow: [11, 12, 13, 14], swing: [11, 12, 23, 24], extend: [13, 14], curlEcc: [] };
@@ -129,14 +129,15 @@ const WHITE = '#ffffff', GREEN = '#2fd16a', RED = '#ff3b30';
 // base — цвет всего скелета, hi — точки, которые выделить красным
 function drawSkeleton(ctx, lm, scale, hi = [], base = WHITE) {
   if (!lm) return;
-  const vis = i => lm[i].v >= 0.5;
+  const vis = i => lm[i].v >= VIS;
+  const sure = (a, b) => Math.min(lm[a].v, lm[b].v) >= 0.5; // уверенные точки — толще
   ctx.lineCap = 'round';
   for (const [a, b] of EDGES) {
     if (!vis(a) || !vis(b)) continue;
     const on = hi.includes(a) && hi.includes(b);
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 7 * scale;
     ctx.beginPath(); ctx.moveTo(lm[a].x, lm[a].y); ctx.lineTo(lm[b].x, lm[b].y); ctx.stroke();
-    ctx.strokeStyle = on ? RED : base; ctx.lineWidth = (on ? 4.5 : 3) * scale;
+    ctx.strokeStyle = on ? RED : base; ctx.lineWidth = (on ? 4.5 : 3) * scale * (sure(a, b) ? 1 : 0.55);
     ctx.beginPath(); ctx.moveTo(lm[a].x, lm[a].y); ctx.lineTo(lm[b].x, lm[b].y); ctx.stroke();
   }
   for (let i = 7; i < 33; i++) {

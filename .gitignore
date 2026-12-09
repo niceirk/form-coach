@@ -1,0 +1,7 @@
+# Видео и точки тела пользователя — никогда не в репозиторий
+testdata/
+vendor-src/
+node_modules/
+*.mp4
+*.mov
+*.frames.json

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Разбор техники</title>
+<meta name="claude:search" content="Страница разбора техники упражнения по видео подхода. Человек выбирает видео с телефона и упражнение, страница находит точки тела, считает повторения, углы суставов и темп и показывает подсказки по технике со стоп-кадрами. Похоже на тренера-контролёра техники в зале.">
+<style>
+/* VOICE: спокойный инструмент тренера, коротко и по делу
+   IDEA: карточка разбора подхода, как лист тренера с замерами
+   PICTURE: стоп-кадр со скелетом и график хода движения по повторениям
+   COLOUR and TYPE: белый, чернила, один синий акцент, красная точка — только отметка ошибки; Inter
+   LAYOUT: одна колонка до 760px: выбор → ход разбора → итог, подсказки, кадры, таблица, график */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15181c,#e8eaed);--mute:light-dark(#5d6670,#9aa3ad);--line:light-dark(#e3e6ea,#2a2f35);--soft:light-dark(#f4f6f8,#1b1f24);--acc:light-dark(#1f5fd6,#7aa7ff);--bad:#d93025}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;line-height:1.1;margin:4px 0 16px;font-weight:700}
+h2{font-size:19px;margin:28px 0 10px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+select,button,.file{font:inherit;font-size:16px;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;width:100%}
+select:focus-visible,button:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.file{display:flex;align-items:center;gap:10px;cursor:pointer;overflow:hidden}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button.go{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600;margin-top:14px}
+button.go:disabled{opacity:.45}
+button.link{background:none;border:0;color:var(--acc);padding:0;min-height:44px;width:auto;text-decoration:underline}
+.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);margin-top:12px;min-height:44px}
+.check input{width:20px;height:20px}
+.bar{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.mute{color:var(--mute);font-size:14px}
+.big{font-size:40px;font-weight:700;line-height:1}
+.sum{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 4px}
+.sum div span{display:block;font-size:13px;color:var(--mute);margin-top:4px}
+.warn{border-left:3px solid var(--mute);padding:6px 12px;margin:8px 0;font-size:15px;background:var(--soft);border-radius:0 8px 8px 0}
+.cue{display:grid;grid-template-columns:1fr;gap:10px;padding:14px 0;border-top:1px solid var(--line)}
+.cue b{font-size:18px}
+.cue .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:8px;vertical-align:1px}
+.cue canvas{width:100%;height:auto;border-radius:10px;background:var(--soft)}
+.ok{padding:14px 0;border-top:1px solid var(--line);font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:500}
+th:first-child,td:first-child{text-align:left}
+tr.has td{border-bottom:0}
+tr.fl td{text-align:left;white-space:normal;font-size:14px;color:var(--mute);padding-top:0}
+td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:1px}
+.scroll{overflow-x:auto}
+.fig{position:relative;height:220px;margin-top:6px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.player{position:relative;margin-top:8px}
+.player video{width:100%;display:block;border-radius:10px;background:#000}
+.player canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hist li{padding:8px 0;border-bottom:1px solid var(--line);list-style:none;font-size:15px}
+.hist{padding:0;margin:0}
+[hidden]{display:none!important}
+@media(max-width:600px){h1{font-size:24px}.big{font-size:34px}th,td{padding:7px 4px;font-size:14px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Разбор техники</h1>
+
+  <section id="setup">
+    <div class="row">
+      <div><label for="ex">Упражнение</label>
+        <select id="ex">
+          <option value="smith">Присед в Смите</option>
+          <option value="bulgarian">Болгарские приседания</option>
+          <option value="pullup">Подтягивания</option>
+          <option value="curl">Сгибания с гантелями</option>
+        </select></div>
+      <div><label for="view">Ракурс</label>
+        <select id="view">
+          <option value="auto">Определить сам</option>
+          <option value="side">Сбоку</option>
+          <option value="front">Спереди или сзади</option>
+        </select></div>
+    </div>
+    <div style="margin-top:12px"><label for="file">Видео подхода</label>
+      <label class="file"><input id="file" type="file" accept="video/*"><span id="fname">Выбрать видео</span></label></div>
+    <label class="check"><input id="heavy" type="checkbox"> Точная модель — дольше, 30 МБ</label>
+    <button class="go" id="go" disabled>Разобрать</button>
+  </section>
+
+  <section id="prog" hidden>
+    <h2 id="progTitle">Разбор</h2>
+    <div class="bar"><i id="progBar"></i></div>
+    <div class="mute" id="progText"></div>
+  </section>
+
+  <section id="out" hidden>
+    <h2 id="outTitle"></h2>
+    <div class="sum">
+      <div><b class="big" id="nReps">0</b><span>повторений</span></div>
+      <div><b class="big" id="nClean">0</b><span>без замечаний</span></div>
+    </div>
+    <div id="warns"></div>
+
+    <h2>Что поправить</h2>
+    <div id="cues"></div>
+
+    <h2>По повторениям</h2>
+    <div class="scroll"><table id="tbl"></table></div>
+
+    <h2 id="chartTitle">Ход подхода</h2>
+    <div class="fig"><svg id="chart" role="img" aria-label="График по времени"></svg></div>
+    <div class="mute" id="chartNote"></div>
+
+    <h2>Видео со скелетом</h2>
+    <div class="player"><video id="player" playsinline controls muted></video><canvas id="overlay"></canvas></div>
+  </section>
+
+  <section id="histSec" hidden>
+    <h2>Прошлые разборы</h2>
+    <ul class="hist" id="hist"></ul>
+    <button class="link" id="clearHist">Очистить историю</button>
+  </section>
+</main>
+
+<video id="work" playsinline muted preload="auto" hidden></video>
+<script type="module" src="app.js"></script>
+</body>
+</html>

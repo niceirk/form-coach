@@ -58,6 +58,11 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
 .hist li{padding:8px 0;border-bottom:1px solid var(--line);list-style:none;font-size:15px}
 .hist{padding:0;margin:0}
 [hidden]{display:none!important}
+.setup{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:0 14px}
+.setup summary{min-height:46px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.setup dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 10px;font-size:15px}
+.setup dt{color:var(--mute)}.setup dd{margin:0}
+.setup p{margin:0 0 12px}
 @media(max-width:600px){h1{font-size:24px}.big{font-size:34px}th,td{padding:7px 4px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -82,6 +87,11 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
           <option value="front">Спереди или сзади</option>
         </select></div>
     </div>
+    <details id="setupBox" class="setup">
+      <summary>Как поставить камеру</summary>
+      <dl id="setupList"></dl>
+      <p class="mute" id="setupAll"></p>
+    </details>
     <div style="margin-top:12px"><label for="file">Видео подхода</label>
       <div class="row">
         <label class="file"><input id="cam" type="file" accept="video/*" capture="environment"><span>Снять на камеру</span></label>
@@ -128,10 +138,10 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
-  <p class="mute" style="margin-top:40px">Версия 6</p>
+  <p class="mute" style="margin-top:40px">Версия 7</p>
 </main>
 
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES, VIS } from './analyze.js?v=6';
+import { analyze, EXERCISES, CUES, VIS, SETUP_ALL } from './analyze.js?v=7';
 
 const $ = id => document.getElementById(id);
-const VERSION = 6;
+const VERSION = 7;
 const FPS = 15;                 // кадров в секунду для разбора
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 11], [8, 12]];
 const KEYJ = { depth: [23, 24, 25, 26], frontKnee: [23, 24, 25, 26, 27, 28], lean: [11, 12, 23, 24], heel: [29, 30, 31, 32], ecc: [], lockout: [25, 26], valgus: [25, 26, 27, 28], pelvis: [23, 24], chin: [9, 10, 15, 16], hang: [13, 14], kip: [25, 26], asym: [11, 12], dropEcc: [], elbow: [11, 12, 13, 14], swing: [11, 12, 23, 24], extend: [13, 14], curlEcc: [] };
@@ -19,7 +19,15 @@ let landmarker = null, landmarkerKind = null, tsBase = 0, fileUrl = null, last =
 $('ex').value = store.get('ex', 'smith');
 $('view').value = store.get('view', 'auto');
 $('heavy').checked = store.get('heavy', false);
-for (const id of ['ex', 'view']) $(id).addEventListener('change', () => store.set(id, $(id).value));
+for (const id of ['ex', 'view']) $(id).addEventListener('change', () => { store.set(id, $(id).value); renderSetup(); });
+// как поставить камеру — под выбранное упражнение
+function renderSetup() {
+  const ex = EXERCISES[$('ex').value];
+  $('setupList').innerHTML = ex.setup.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+  $('setupAll').textContent = SETUP_ALL;
+}
+$('setupBox').open = store.get('setupOpen', true);
+$('setupBox').addEventListener('toggle', () => store.set('setupOpen', $('setupBox').open));
 $('heavy').addEventListener('change', () => store.set('heavy', $('heavy').checked));
 let chosen = null; // видео из галереи или только что снятое
 for (const id of ['file', 'cam']) $(id).addEventListener('change', () => {
@@ -260,6 +268,7 @@ function renderHist() {
   }).join('');
 }
 renderHist();
+renderSetup();
 
 // для отладки в консоли
 window.__fc = { get last() { return last; }, CUES };

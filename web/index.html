@@ -46,7 +46,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th{font-size:13px;color:var(--mute);font-weight:500}
 th:first-child,td:first-child{text-align:left}
-tr.has td{border-bottom:0}
+tr.has td{border-bottom:0;padding-bottom:2px}
 tr.fl td{text-align:left;white-space:normal;font-size:14px;color:var(--mute);padding-top:0}
 td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:1px}
 .scroll{overflow-x:auto}
@@ -104,6 +104,7 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
       <div><b class="big" id="nClean">0</b><span>без замечаний</span></div>
     </div>
     <div id="warns"></div>
+    <p id="passed" style="margin:10px 0 0"></p>
 
     <h2>Что поправить</h2>
     <div id="cues"></div>
@@ -118,6 +119,8 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <h2>Видео со скелетом</h2>
     <div class="player"><video id="player" playsinline controls muted></video><canvas id="overlay"></canvas></div>
     <div class="mute" style="margin-top:6px">Зелёный — повторение без замечаний, красный — где ошибка.</div>
+    <button class="link" id="saveData">Сохранить данные разбора</button>
+    <div class="mute">Файл с точками тела по кадрам, без видео — чтобы прислать для настройки.</div>
   </section>
 
   <section id="histSec" hidden>
@@ -125,10 +128,10 @@ td .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:v
     <ul class="hist" id="hist"></ul>
     <button class="link" id="clearHist">Очистить историю</button>
   </section>
-  <p class="mute" style="margin-top:40px">Версия 4</p>
+  <p class="mute" style="margin-top:40px">Версия 5</p>
 </main>
 
 <video id="work" playsinline muted preload="auto" hidden></video>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,8 +1,9 @@
 // Страница разбора: загрузка видео, поиск точек тела по кадрам, вывод итога.
 import { FilesetResolver, PoseLandmarker } from './vendor/vision_bundle.mjs';
-import { analyze, EXERCISES, CUES } from './analyze.js?v=4';
+import { analyze, EXERCISES, CUES } from './analyze.js?v=5';
 
 const $ = id => document.getElementById(id);
+const VERSION = 5;
 const FPS = 15;                 // кадров в секунду для разбора
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 29], [29, 31], [27, 31], [28, 30], [30, 32], [28, 32], [7, 11], [8, 12]];
 const KEYJ = { depth: [23, 24, 25, 26], frontKnee: [23, 24, 25, 26, 27, 28], lean: [11, 12, 23, 24], heel: [29, 30, 31, 32], ecc: [], lockout: [25, 26], valgus: [25, 26, 27, 28], pelvis: [23, 24], chin: [9, 10, 15, 16], hang: [13, 14], kip: [25, 26], asym: [11, 12], dropEcc: [], elbow: [11, 12, 13, 14], swing: [11, 12, 23, 24], extend: [13, 14], curlEcc: [] };
@@ -30,6 +31,13 @@ for (const id of ['file', 'cam']) $(id).addEventListener('change', () => {
 });
 $('go').addEventListener('click', () => run().catch(err => fail(err)));
 $('clearHist').addEventListener('click', () => { store.set('hist', []); renderHist(); });
+$('saveData').addEventListener('click', () => { // точки тела по кадрам — для настройки правил, без самого видео
+  if (!last) return;
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  const blob = new Blob([JSON.stringify({ version: VERSION, ex: last.res.exId, view: last.res.view, W: last.W, H: last.H, ua: navigator.userAgent, frames: last.frames })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `razbor-${last.res.exId}-${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+});
 
 function progress(title, frac, text) {
   $('prog').hidden = false; $('progTitle').textContent = title;
@@ -101,13 +109,15 @@ async function run() {
     tsBase += 1000 / FPS;
     const r = lm.detectForVideo(v, Math.round(tsBase));
     const p = r.landmarks && r.landmarks[0];
-    frames.push({ t, lm: p ? p.map(q => ({ x: q.x * W, y: q.y * H, v: q.visibility ?? 1 })) : null });
+    const w = r.worldLandmarks && r.worldLandmarks[0]; // точки в метрах, начало — центр таза
+    frames.push({ t, lm: p ? p.map(q => ({ x: q.x * W, y: q.y * H, v: q.visibility ?? 1 })) : null,
+      w: p && w ? w.map(q => ({ x: q.x, y: q.y, z: q.z })) : null });
     if (i % 3 === 0) {
       const el = (performance.now() - t0) / 1000, left = el / (i + 1) * (n - i);
       progress('Разбор видео', (i + 1) / (n + 1), `Кадр ${i + 1} из ${n + 1} · осталось около ${Math.max(1, Math.round(left))} с`);
     }
   }
-  const res = analyze(frames, $('ex').value, $('view').value);
+  const res = analyze(frames, $('ex').value, $('view').value, { W, H });
   last = { res, frames, W, H };
   await render(res, frames, W, H);
   saveHist(res);
@@ -160,6 +170,7 @@ async function render(res, frames, W, H) {
 
   const box = $('cues'); box.innerHTML = '';
   if (res.n && !res.cues.length) box.innerHTML = '<div class="ok">Замечаний нет — техника в пределах норм.</div>';
+  $('passed').textContent = res.passed.length ? 'В норме: ' + res.passed.join(', ') + '.' : '';
   for (const c of res.cues.slice(0, 3)) {
     const d = document.createElement('div'); d.className = 'cue';
     d.innerHTML = `<div><b><span class="dot"></span>${esc(c.cue)}</b><div class="mute">${c.count} ${plural(c.count, 'повторение', 'повторения', 'повторений')} из ${res.n} (№ ${c.reps.join(', ')}). Хуже всего в № ${c.worst.i + 1}: ${esc(c.worst.text)}.</div></div>`;
@@ -171,8 +182,12 @@ async function render(res, frames, W, H) {
 
   const cols = res.columns;
   $('tbl').innerHTML = `<thead><tr><th>№</th>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>`
-    + res.reps.map((r, i) => `<tr class="${r.flags.length ? 'has' : ''}"><td>${r.flags.length ? '<span class="dot"></span>' : ''}${i + 1}</td>${cols.map(c => `<td>${esc(r.m[c[0]] == null ? '—' : c[2](r.m[c[0]]))}</td>`).join('')}</tr>`
-      + (r.flags.length ? `<tr class="fl"><td colspan="${cols.length + 1}">${r.flags.map(f => esc(f.text)).join('; ')}</td></tr>` : '')).join('') + '</tbody>';
+    + res.reps.map((r, i) => {
+      const say = r.flags.length ? r.flags.map(f => esc(f.text)).join('; ') : 'без замечаний';
+      const note = (r.notes || []).length ? `<div class="mute">${r.notes.map(esc).join('; ')}</div>` : '';
+      return `<tr class="has"><td>${r.flags.length ? '<span class="dot"></span>' : ''}${i + 1}</td>${cols.map(c => `<td>${esc(r.m[c[0]] == null ? '—' : c[2](r.m[c[0]]))}</td>`).join('')}</tr>`
+        + `<tr class="fl"><td colspan="${cols.length + 1}"><span class="${r.flags.length ? '' : 'mute'}">${say}</span>${note}</td></tr>`;
+    }).join('') + '</tbody>';
 
   drawChart(res, frames);
   const p = $('player'); p.src = fileUrl;
